@@ -12,10 +12,13 @@ GEN_SCRIPT="/usr/share/sshclash/gen_config.sh"
 PARSE_NODE="/usr/share/sshclash/parse_node.sh"
 
 # On-demand GEO databases (downloaded ONLY when your subscription YAML references them)
-URL_GEOIP_METADB="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/geoip.metadb"
-MIRROR_GEOIP_METADB="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb"
-URL_GEOSITE_DAT="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/geosite.dat"
-MIRROR_GEOSITE_DAT="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
+URL_GEOIP_METADB="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb"
+MIRROR_GEOIP_METADB="https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb"
+URL_GEOSITE_DAT="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
+MIRROR_GEOSITE_DAT="https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
+URL_ASN_MMDB="https://gh-proxy.com/https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+MIRROR_ASN_MMDB_1="https://ghproxy.net/https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+MIRROR_ASN_MMDB_2="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb"
 
 # Built-in lightweight binary GEO rules (~1MB total, used only when no subscription rules exist)
 URL_PRIVATE_MRS="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.mrs"
@@ -81,6 +84,10 @@ ensure_geo_rules() {
 		if grep -qi "GEOSITE," "$PROV_DIR/sub.yaml" 2>/dev/null && [ ! -s "$CONF_DIR/geosite.dat" ]; then
 			echo "==> 按需下载 geosite.dat..."
 			fetch_file "$URL_GEOSITE_DAT" "$MIRROR_GEOSITE_DAT" "$CONF_DIR/geosite.dat" || return 1
+		fi
+		if grep -qi "IP-ASN," "$PROV_DIR/sub.yaml" 2>/dev/null && [ ! -s "$CONF_DIR/ASN.mmdb" ]; then
+			echo "==> 按需下载 ASN.mmdb..."
+			fetch_file "$URL_ASN_MMDB" "$MIRROR_ASN_MMDB_1" "$CONF_DIR/ASN.mmdb" "$MIRROR_ASN_MMDB_2" || return 1
 		fi
 		return 0
 	fi
