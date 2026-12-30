@@ -29,24 +29,25 @@ MIRROR_PRIVATE_MRS="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@m
 MIRROR_CN_DOMAIN_MRS="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/cn.mrs"
 MIRROR_CN_IP_MRS="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/cn.mrs"
 
-# Fixed Zashboard UI (lightweight no-fonts build, ~1.5MB) with China mirrors
-URL_ZASHBOARD="https://gh-proxy.com/https://github.com/Zephyruso/zashboard/releases/latest/download/dist-no-fonts.zip"
-MIRROR_ZASHBOARD_1="https://ghproxy.net/https://github.com/Zephyruso/zashboard/releases/latest/download/dist-no-fonts.zip"
-MIRROR_ZASHBOARD_2="https://github.com/Zephyruso/zashboard/releases/latest/download/dist-no-fonts.zip"
+# Fixed Zashboard UI (lightweight no-fonts build, ~1.5MB) via fast jsDelivr CDN
+URL_ZASHBOARD="https://fastly.jsdelivr.net/gh/fscloud666/sshclash@assets/zashboard.zip"
+MIRROR_ZASHBOARD_1="https://testingcf.jsdelivr.net/gh/fscloud666/sshclash@assets/zashboard.zip"
+MIRROR_ZASHBOARD_2="https://cdn.jsdelivr.net/gh/fscloud666/sshclash@assets/zashboard.zip"
+MIRROR_ZASHBOARD_3="https://gh-proxy.com/https://github.com/Zephyruso/zashboard/releases/latest/download/dist-no-fonts.zip"
 
 fetch_file() {
-	local url="$1"
-	local mirror1="$2"
-	local out="$3"
-	local mirror2="$4"
+	local out="$1"
+	shift
 	local tmp="${out}.tmp"
 
-	for u in "$url" "$mirror1" "$mirror2"; do
+	for u in "$@"; do
 		[ -n "$u" ] || continue
 		if command -v curl >/dev/null 2>&1; then
-			curl -fsSL --retry 3 --retry-all-errors --retry-delay 1 --connect-timeout 10 --max-time 60 -H "User-Agent: clash-verge/v2.0.0" -o "$tmp" "$u" 2>/dev/null || true
+			curl -fsSL --retry 2 --retry-all-errors --retry-delay 1 \
+				--connect-timeout 8 --speed-limit 30000 --speed-time 8 --max-time 60 \
+				-H "User-Agent: clash-verge/v2.0.0" -o "$tmp" "$u" 2>/dev/null || true
 		else
-			wget -q -T 15 -U "clash-verge/v2.0.0" -O "$tmp" "$u" 2>/dev/null || true
+			wget -q --no-check-certificate -T 15 -U "clash-verge/v2.0.0" -O "$tmp" "$u" 2>/dev/null || true
 		fi
 		if [ -s "$tmp" ]; then
 			mv -f "$tmp" "$out"
@@ -81,31 +82,31 @@ ensure_geo_rules() {
 		rm -f "$RULES_DIR"/*.mrs 2>/dev/null
 		if grep -qi "GEOIP," "$PROV_DIR/sub.yaml" 2>/dev/null && [ ! -s "$CONF_DIR/geoip.metadb" ]; then
 			echo "==> 按需下载 geoip.metadb (~2MB)..."
-			fetch_file "$URL_GEOIP_METADB" "$MIRROR_GEOIP_METADB" "$CONF_DIR/geoip.metadb" || return 1
+			fetch_file "$CONF_DIR/geoip.metadb" "$URL_GEOIP_METADB" "$MIRROR_GEOIP_METADB" || return 1
 		fi
 		if grep -qi "GEOSITE," "$PROV_DIR/sub.yaml" 2>/dev/null && [ ! -s "$CONF_DIR/geosite.dat" ]; then
 			echo "==> 按需下载 geosite.dat..."
-			fetch_file "$URL_GEOSITE_DAT" "$MIRROR_GEOSITE_DAT" "$CONF_DIR/geosite.dat" || return 1
+			fetch_file "$CONF_DIR/geosite.dat" "$URL_GEOSITE_DAT" "$MIRROR_GEOSITE_DAT" || return 1
 		fi
 		if grep -qi "IP-ASN," "$PROV_DIR/sub.yaml" 2>/dev/null && [ ! -s "$CONF_DIR/ASN.mmdb" ]; then
 			echo "==> 按需下载 ASN.mmdb..."
-			fetch_file "$URL_ASN_MMDB" "$MIRROR_ASN_MMDB_1" "$CONF_DIR/ASN.mmdb" "$MIRROR_ASN_MMDB_2" || return 1
+			fetch_file "$CONF_DIR/ASN.mmdb" "$MIRROR_ASN_MMDB_2" "$URL_ASN_MMDB" "$MIRROR_ASN_MMDB_1" || return 1
 		fi
 		return 0
 	fi
 
 	if [ ! -s "$RULES_DIR/private.mrs" ] || [ ! -s "$RULES_DIR/cn_domain.mrs" ] || [ ! -s "$RULES_DIR/cn_ip.mrs" ]; then
 		echo "==> 下载精简内置 GEO 分流规则 (~1MB)..."
-		fetch_file "$URL_PRIVATE_MRS" "$MIRROR_PRIVATE_MRS" "$RULES_DIR/private.mrs" || return 1
-		fetch_file "$URL_CN_DOMAIN_MRS" "$MIRROR_CN_DOMAIN_MRS" "$RULES_DIR/cn_domain.mrs" || return 1
-		fetch_file "$URL_CN_IP_MRS" "$MIRROR_CN_IP_MRS" "$RULES_DIR/cn_ip.mrs" || return 1
+		fetch_file "$RULES_DIR/private.mrs" "$MIRROR_PRIVATE_MRS" "$URL_PRIVATE_MRS" || return 1
+		fetch_file "$RULES_DIR/cn_domain.mrs" "$MIRROR_CN_DOMAIN_MRS" "$URL_CN_DOMAIN_MRS" || return 1
+		fetch_file "$RULES_DIR/cn_ip.mrs" "$MIRROR_CN_IP_MRS" "$URL_CN_IP_MRS" || return 1
 	fi
 }
 
 install_zashboard() {
 	echo "==> 正在安装 Zashboard 面板 (~1.5MB)..."
 	local tmp="/tmp/zashboard.zip"
-	if ! fetch_file "$URL_ZASHBOARD" "$MIRROR_ZASHBOARD_1" "$tmp" "$MIRROR_ZASHBOARD_2"; then
+	if ! fetch_file "$tmp" "$URL_ZASHBOARD" "$MIRROR_ZASHBOARD_1" "$MIRROR_ZASHBOARD_2" "$MIRROR_ZASHBOARD_3"; then
 		echo "下载 Zashboard 失败，请检查网络。"
 		return 1
 	fi
@@ -154,7 +155,7 @@ import_sub_url() {
 	mkdir -p "$PROV_DIR"
 	tmp="/tmp/sshclash-sub.yaml"
 	echo "正在拉取订阅..."
-	if ! fetch_file "$url" "" "$tmp"; then
+	if ! fetch_file "$tmp" "$url"; then
 		echo "ERROR: 订阅下载失败！"
 		return 1
 	fi

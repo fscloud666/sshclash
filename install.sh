@@ -1,23 +1,25 @@
 #!/bin/sh
 # sshclash one-liner online & offline installer for ImmortalWrt / OpenWrt (fw4 / nftables)
 #
-# Online install (just like ShellCrash):
-#   sh -c "$(curl -fsSL https://raw.githubusercontent.com/fscloud666/sshclash/main/install.sh)"
-#
-# Local install:
-#   sh install.sh
+# Online install (works on all OpenWrt/ImmortalWrt routers out of the box):
+#   wget --no-check-certificate -O /tmp/install.sh https://fastly.jsdelivr.net/gh/fscloud666/sshclash@main/install.sh && sh /tmp/install.sh
 
 set -e
 
 REPO="${SSHCLASH_REPO:-fscloud666/sshclash}"
 BRANCH="${SSHCLASH_BRANCH:-main}"
+
 RAW_BASE="https://raw.githubusercontent.com/${REPO}/${BRANCH}"
-CDN_BASE_1="https://gh-proxy.com/${RAW_BASE}"
-CDN_BASE_2="https://fastly.jsdelivr.net/gh/${REPO}@${BRANCH}"
-CDN_BASE_3="https://testingcf.jsdelivr.net/gh/${REPO}@${BRANCH}"
+CDN_1="https://fastly.jsdelivr.net/gh/${REPO}@${BRANCH}"
+CDN_2="https://testingcf.jsdelivr.net/gh/${REPO}@${BRANCH}"
+CDN_3="https://cdn.jsdelivr.net/gh/${REPO}@${BRANCH}"
+CDN_4="https://gh-proxy.com/${RAW_BASE}"
+
+ASSETS_1="https://fastly.jsdelivr.net/gh/${REPO}@assets"
+ASSETS_2="https://testingcf.jsdelivr.net/gh/${REPO}@assets"
+ASSETS_3="https://cdn.jsdelivr.net/gh/${REPO}@assets"
 RELEASE_BASE="https://github.com/${REPO}/releases/latest/download"
 
-# Detect local repo directory if run from a cloned/uploaded folder
 LOCAL_DIR=""
 if [ -n "${0:-}" ] && [ -f "$0" ]; then
 	CANDIDATE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -26,6 +28,7 @@ if [ -n "${0:-}" ] && [ -f "$0" ]; then
 	fi
 fi
 
+# Silent multi-mirror fetch with speed-limit auto-failover (for small scripts)
 fetch_url() {
 	local out="$1"
 	shift
@@ -34,9 +37,35 @@ fetch_url() {
 	for u in "$@"; do
 		[ -n "$u" ] || continue
 		if command -v curl >/dev/null 2>&1; then
-			curl -fsSL --retry 3 --retry-all-errors --retry-delay 1 --connect-timeout 10 --max-time 90 -o "$tmp" "$u" 2>/dev/null || true
+			curl -fsSL --retry 2 --retry-all-errors --retry-delay 1 \
+				--connect-timeout 8 --speed-limit 20000 --speed-time 8 --max-time 60 \
+				-o "$tmp" "$u" 2>/dev/null || true
 		else
-			wget -q -T 20 -O "$tmp" "$u" 2>/dev/null || true
+			wget -q --no-check-certificate -T 15 -O "$tmp" "$u" 2>/dev/null || true
+		fi
+		if [ -s "$tmp" ]; then
+			mv -f "$tmp" "$out"
+			return 0
+		fi
+		rm -f "$tmp"
+	done
+	return 1
+}
+
+# Progress-bar multi-mirror fetch with speed-limit auto-failover (for ~9MB compressed core)
+fetch_large() {
+	local out="$1"
+	shift
+	local tmp="${out}.tmp"
+
+	for u in "$@"; do
+		[ -n "$u" ] || continue
+		if command -v curl >/dev/null 2>&1; then
+			curl -fL --progress-bar --connect-timeout 8 \
+				--speed-limit 50000 --speed-time 8 --max-time 120 \
+				-o "$tmp" "$u" || true
+		else
+			wget --no-check-certificate -T 20 -O "$tmp" "$u" || true
 		fi
 		if [ -s "$tmp" ]; then
 			mv -f "$tmp" "$out"
@@ -61,9 +90,10 @@ install_file() {
 		cp -f "$LOCAL_DIR/$rel" "$dest"
 	else
 		fetch_url "$dest" \
-			"${CDN_BASE_1}/${rel}" \
-			"${CDN_BASE_2}/${rel}" \
-			"${CDN_BASE_3}/${rel}" \
+			"${CDN_1}/${rel}" \
+			"${CDN_2}/${rel}" \
+			"${CDN_3}/${rel}" \
+			"${CDN_4}/${rel}" \
 			"${RAW_BASE}/${rel}"
 	fi
 }
@@ -117,25 +147,27 @@ chmod +x \
 
 echo "==> 3/4 检查 Mihomo 裁剪核心..."
 if ! /usr/bin/mihomo -v >/dev/null 2>&1; then
-	rm -f /usr/bin/mihomo
+	rm -f /usr/bin/mihomo /tmp/mihomo.gz
 	ARCH="$(detect_arch)"
 	if [ -n "$ARCH" ]; then
-		echo "从 GitHub Releases 下载裁剪版 mihomo-linux-${ARCH}..."
-		if fetch_url "/usr/bin/mihomo" \
-			"https://gh-proxy.com/${RELEASE_BASE}/mihomo-linux-${ARCH}" \
-			"https://ghproxy.net/${RELEASE_BASE}/mihomo-linux-${ARCH}" \
-			"${RELEASE_BASE}/mihomo-linux-${ARCH}"; then
-			chmod +x /usr/bin/mihomo
+		echo "通过高速 CDN 下载压缩版核心 mihomo-linux-${ARCH}.gz (~9MB)..."
+		if fetch_large "/tmp/mihomo.gz" \
+			"${ASSETS_1}/mihomo-linux-${ARCH}.gz" \
+			"${ASSETS_2}/mihomo-linux-${ARCH}.gz" \
+			"${ASSETS_3}/mihomo-linux-${ARCH}.gz" \
+			"https://gh-proxy.com/${RELEASE_BASE}/mihomo-linux-${ARCH}.gz" \
+			"${RELEASE_BASE}/mihomo-linux-${ARCH}.gz"; then
+			echo "正在解压核心..."
+			gzip -dc /tmp/mihomo.gz > /usr/bin/mihomo && chmod +x /usr/bin/mihomo
+			rm -f /tmp/mihomo.gz
 		fi
 	fi
 
 	if ! /usr/bin/mihomo -v >/dev/null 2>&1; then
 		rm -f /usr/bin/mihomo
 		if command -v apk >/dev/null 2>&1; then
-			echo "尝试通过 apk 安装 mihomo..."
 			apk add mihomo || true
 		elif command -v opkg >/dev/null 2>&1; then
-			echo "尝试通过 opkg 安装 mihomo..."
 			opkg install mihomo || true
 		fi
 	fi
@@ -147,6 +179,8 @@ echo "==> 4/4 初始化 Zashboard 面板并启用服务..."
 if [ ! -f /etc/sshclash/ui/index.html ]; then
 	/usr/bin/sshclash init-assets || true
 fi
+
+rm -f /tmp/install.sh
 
 echo ""
 echo "========================================"

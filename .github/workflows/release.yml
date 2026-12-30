@@ -42,7 +42,7 @@ jobs:
         run: |
           git clone --depth 1 --branch "$MIHOMO_VERSION" https://github.com/MetaCubeX/mihomo.git mihomo
 
-      - name: Build stripped Mihomo (without gVisor, best for 256MB routers)
+      - name: Build & gzip stripped Mihomo (without gVisor, best for 256MB routers)
         env:
           MIHOMO_VERSION: ${{ inputs.mihomo_version || 'v1.19.6' }}
           CGO_ENABLED: '0'
@@ -54,13 +54,17 @@ jobs:
           go build -trimpath \
             -ldflags "-s -w -buildid= -X 'github.com/metacubex/mihomo/constant.Version=${MIHOMO_VERSION}'" \
             -o "../${{ matrix.name }}" .
-          ls -lh "../${{ matrix.name }}"
+          cd ..
+          gzip -9 -k "${{ matrix.name }}"
+          ls -lh "${{ matrix.name }}" "${{ matrix.name }}.gz"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: ${{ matrix.name }}
+          path: |
+            ${{ matrix.name }}
+            ${{ matrix.name }}.gz
 
   release:
     needs: build
@@ -72,9 +76,26 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Download lightweight Zashboard (dist-no-fonts.zip)
+        run: |
+          curl -fsSL https://github.com/Zephyruso/zashboard/releases/latest/download/dist-no-fonts.zip -o dist/zashboard.zip
+          ls -lh dist/
+
+      - name: Publish compressed binaries & Zashboard to orphan assets branch (for fast jsDelivr CDN)
+        run: |
+          mkdir -p assets_repo
+          cp dist/mihomo-linux-*.gz dist/zashboard.zip assets_repo/
+          cd assets_repo
+          git init -b assets
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "Update compressed cores and Zashboard assets"
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" assets:assets
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }}
-          files: dist/mihomo-linux-*
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.1' }}
+          files: dist/*
           generate_release_notes: true
