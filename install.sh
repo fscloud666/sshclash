@@ -37,11 +37,11 @@ fetch_url() {
 	for u in "$@"; do
 		[ -n "$u" ] || continue
 		if command -v curl >/dev/null 2>&1; then
-			curl -fsSL --retry 2 --retry-all-errors --retry-delay 1 \
+			curl -4fsSL --retry 2 --retry-all-errors --retry-delay 1 \
 				--connect-timeout 8 --speed-limit 20000 --speed-time 8 --max-time 60 \
 				-o "$tmp" "$u" 2>/dev/null || true
 		else
-			wget -q --no-check-certificate -T 15 -O "$tmp" "$u" 2>/dev/null || true
+			wget -4 -q --no-check-certificate -T 15 -O "$tmp" "$u" 2>/dev/null || true
 		fi
 		if [ -s "$tmp" ]; then
 			mv -f "$tmp" "$out"
@@ -61,11 +61,11 @@ fetch_large() {
 	for u in "$@"; do
 		[ -n "$u" ] || continue
 		if command -v curl >/dev/null 2>&1; then
-			curl -fL --progress-bar --connect-timeout 8 \
+			curl -4fL --progress-bar --connect-timeout 8 \
 				--speed-limit 50000 --speed-time 8 --max-time 120 \
 				-o "$tmp" "$u" || true
 		else
-			wget --no-check-certificate -T 20 -O "$tmp" "$u" || true
+			wget -4 --no-check-certificate -T 20 -O "$tmp" "$u" || true
 		fi
 		if [ -s "$tmp" ]; then
 			mv -f "$tmp" "$out"

@@ -16,13 +16,13 @@
 在路由器 SSH 中直接执行（全系 OpenWrt / ImmortalWrt 硬路由开箱即用）：
 
 ```sh
-wget --no-check-certificate -O /tmp/install.sh https://fastly.jsdelivr.net/gh/fscloud666/sshclash@main/install.sh && sh /tmp/install.sh
+wget -4 --no-check-certificate -O /tmp/install.sh https://fastly.jsdelivr.net/gh/fscloud666/sshclash@main/install.sh && sh /tmp/install.sh
 ```
 
 备用源：
 
 ```sh
-wget --no-check-certificate -O /tmp/install.sh https://testingcf.jsdelivr.net/gh/fscloud666/sshclash@main/install.sh && sh /tmp/install.sh
+wget -4 --no-check-certificate -O /tmp/install.sh https://testingcf.jsdelivr.net/gh/fscloud666/sshclash@main/install.sh && sh /tmp/install.sh
 ```
 
 *(若路由器只有 `wget` 没有 `curl`，把 `curl -fsSL` 换成 `wget -qO-` 即可)*
@@ -57,5 +57,5 @@ sshclash
 ## 卸载
 
 ```sh
-wget --no-check-certificate -O /tmp/uninstall.sh https://fastly.jsdelivr.net/gh/fscloud666/sshclash@main/uninstall.sh && sh /tmp/uninstall.sh
+wget -4 --no-check-certificate -O /tmp/uninstall.sh https://fastly.jsdelivr.net/gh/fscloud666/sshclash@main/uninstall.sh && sh /tmp/uninstall.sh
 ```
