@@ -60,7 +60,7 @@ table inet $TABLE {
 		ip daddr @reserved_ipv4 return
 
 		# Transparently proxy all remaining TCP & UDP traffic
-		meta l4proto { tcp, udp } tproxy ip to 127.0.0.1:$tproxy_port meta mark set $FWMARK accept
+		meta l4proto { tcp, udp } tproxy ip to :$tproxy_port meta mark set $FWMARK accept
 	}
 }
 EOF

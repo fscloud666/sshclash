@@ -93,7 +93,7 @@ sniffer:
 
 dns:
   enable: true
-  listen: 127.0.0.1:$DNS_PORT
+  listen: 0.0.0.0:$DNS_PORT
   ipv6: false
   enhanced-mode: redir-host
   respect-rules: true
