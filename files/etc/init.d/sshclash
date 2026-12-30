@@ -17,7 +17,26 @@ load_config() {
 	config_get TPROXY_PORT main tproxy_port 7895
 	config_get DNS_PORT main dns_port 1053
 	config_get ROUTING_MARK main routing_mark 255
-	config_get MEM_LIMIT main mem_limit "40MiB"
+	config_get MEM_LIMIT main mem_limit "auto"
+	if [ "$MEM_LIMIT" = "auto" ]; then
+		local total_kb
+		total_kb="$(awk '/MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 262144)"
+		if [ "$total_kb" -le 393216 ]; then
+			# <= 384MB RAM (e.g. H3C NX30 Pro 256MB): strict cap to prevent OOM
+			MEM_LIMIT="40MiB"
+			GO_GC="15"
+		elif [ "$total_kb" -le 1048576 ]; then
+			# 512MB - 1GB RAM
+			MEM_LIMIT="128MiB"
+			GO_GC="50"
+		else
+			# > 1GB RAM (e.g. multi-core x86_64 soft router): full speed
+			MEM_LIMIT="256MiB"
+			GO_GC="100"
+		fi
+	else
+		GO_GC="15"
+	fi
 }
 
 start_service() {
@@ -48,8 +67,8 @@ start_service() {
 
 	procd_open_instance "sshclash"
 	procd_set_param command "$PROG" -d "$CONF_DIR" -f "$CONF_FILE"
-	# Cap Go heap for 256MB RAM routers (H3C NX30 Pro) to prevent freezes & OOM
-	procd_set_param env GOMEMLIMIT="$MEM_LIMIT" GOGC=15
+	# Auto-tuned Go memory & GC profile (strict on 256MB ARM, full-speed on x86_64)
+	procd_set_param env GOMEMLIMIT="$MEM_LIMIT" GOGC="$GO_GC"
 	procd_set_param limits nofile="65536 65536"
 	procd_set_param respawn 3600 5 5
 	procd_set_param stdout 1
