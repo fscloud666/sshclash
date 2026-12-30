@@ -121,7 +121,10 @@ if [ "$SUB_HAS_RULES" -eq 1 ]; then
 		sub(/:.*/, "", k)
 		skip = (k in drop) ? 1 : 0
 	}
-	!skip { print }
+	!skip {
+		gsub(/https?:\/\/www\.gstatic\.com\/generate_204/, "http://cp.cloudflare.com/generate_204")
+		print
+	}
 	' "$PROV_DIR/sub.yaml" >> "$CONF_FILE"
 else
 	cat >> "$CONF_FILE" <<EOF

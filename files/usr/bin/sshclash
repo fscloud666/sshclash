@@ -134,6 +134,10 @@ install_zashboard() {
 		mv /tmp/zash_extract/* "$UI_DIR/"
 	fi
 	rm -rf "$tmp" /tmp/zash_extract
+	# Pre-configure fast HTTP 204 speedtest URL (great for HY2 & low latency) as Zashboard default
+	if [ -f "$UI_DIR/index.html" ] && ! grep -q "cp.cloudflare.com/generate_204" "$UI_DIR/index.html" 2>/dev/null; then
+		sed -i "s|</head>|<script>try{if(!localStorage.getItem('config/speedtest-url'))localStorage.setItem('config/speedtest-url','http://cp.cloudflare.com/generate_204');if(!localStorage.getItem('speedtest-url'))localStorage.setItem('speedtest-url','http://cp.cloudflare.com/generate_204');}catch(e){}</script></head>|" "$UI_DIR/index.html" 2>/dev/null || true
+	fi
 	echo "Zashboard 安装完成！"
 }
 
