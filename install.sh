@@ -112,7 +112,8 @@ chmod +x \
 	/usr/bin/sshclash
 
 echo "==> 3/4 检查 Mihomo 裁剪核心..."
-if [ ! -x /usr/bin/mihomo ]; then
+if ! /usr/bin/mihomo -v >/dev/null 2>&1; then
+	rm -f /usr/bin/mihomo
 	ARCH="$(detect_arch)"
 	if [ -n "$ARCH" ]; then
 		echo "从 GitHub Releases 下载裁剪版 mihomo-linux-${ARCH}..."
@@ -121,11 +122,18 @@ if [ ! -x /usr/bin/mihomo ]; then
 		fi
 	fi
 
-	if [ ! -x /usr/bin/mihomo ] && command -v opkg >/dev/null 2>&1; then
-		echo "尝试通过 opkg 安装 mihomo..."
-		opkg install mihomo || true
+	if ! /usr/bin/mihomo -v >/dev/null 2>&1; then
+		rm -f /usr/bin/mihomo
+		if command -v apk >/dev/null 2>&1; then
+			echo "尝试通过 apk 安装 mihomo..."
+			apk add mihomo || true
+		elif command -v opkg >/dev/null 2>&1; then
+			echo "尝试通过 opkg 安装 mihomo..."
+			opkg install mihomo || true
+		fi
 	fi
 fi
+/usr/bin/mihomo -v 2>/dev/null || echo "WARN: /usr/bin/mihomo 仍不可用，请检查网络！"
 
 echo "==> 4/4 初始化 Zashboard 面板并启用服务..."
 /etc/init.d/sshclash enable
