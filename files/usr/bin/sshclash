@@ -74,6 +74,16 @@ get_status_line() {
 	fi
 }
 
+wait_for_start() {
+	local i=0
+	while [ "$i" -lt 4 ]; do
+		pgrep -f "$PROG -d $CONF_DIR" >/dev/null 2>&1 && return 0
+		sleep 1
+		i=$((i + 1))
+	done
+	return 1
+}
+
 ensure_geo_rules() {
 	mkdir -p "$RULES_DIR" "$CONF_DIR"
 
@@ -343,6 +353,7 @@ menu_main() {
 				uci set sshclash.main.enabled='1'
 				uci commit sshclash
 				"$INIT" restart
+				wait_for_start
 				echo "当前状态: $(get_status_line)"
 				;;
 			2)
