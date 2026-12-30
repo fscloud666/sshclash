@@ -1,0 +1,374 @@
+#!/bin/sh
+# sshclash - Ultra-lightweight 2-level interactive menu & CLI for OpenWrt/ImmortalWrt
+
+CONF_DIR="/etc/sshclash"
+CONF_FILE="$CONF_DIR/config.yaml"
+PROV_DIR="$CONF_DIR/providers"
+RULES_DIR="$CONF_DIR/rules"
+UI_DIR="$CONF_DIR/ui"
+PROG="/usr/bin/mihomo"
+INIT="/etc/init.d/sshclash"
+GEN_SCRIPT="/usr/share/sshclash/gen_config.sh"
+PARSE_NODE="/usr/share/sshclash/parse_node.sh"
+
+# On-demand GEO databases (downloaded ONLY when your subscription YAML references them)
+URL_GEOIP_METADB="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/geoip.metadb"
+MIRROR_GEOIP_METADB="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb"
+URL_GEOSITE_DAT="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/geosite.dat"
+MIRROR_GEOSITE_DAT="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
+
+# Built-in lightweight binary GEO rules (~1MB total, used only when no subscription rules exist)
+URL_PRIVATE_MRS="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.mrs"
+URL_CN_DOMAIN_MRS="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.mrs"
+URL_CN_IP_MRS="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.mrs"
+
+MIRROR_PRIVATE_MRS="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/private.mrs"
+MIRROR_CN_DOMAIN_MRS="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/cn.mrs"
+MIRROR_CN_IP_MRS="https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/cn.mrs"
+
+# Fixed Zashboard UI (lightweight no-fonts build, ~1.5MB)
+URL_ZASHBOARD="https://github.com/Zephyruso/zashboard/releases/latest/download/dist-no-fonts.zip"
+
+fetch_file() {
+	local url="$1"
+	local mirror="$2"
+	local out="$3"
+	local tmp="${out}.tmp"
+
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL --connect-timeout 10 --max-time 60 -H "User-Agent: clash-verge/v2.0.0" -o "$tmp" "$url" \
+			|| { [ -n "$mirror" ] && curl -fsSL --connect-timeout 10 --max-time 60 -o "$tmp" "$mirror"; }
+	else
+		wget -q --timeout=15 -U "clash-verge/v2.0.0" -O "$tmp" "$url" \
+			|| { [ -n "$mirror" ] && wget -q --timeout=15 -O "$tmp" "$mirror"; }
+	fi
+
+	if [ -s "$tmp" ]; then
+		mv -f "$tmp" "$out"
+		return 0
+	fi
+	rm -f "$tmp"
+	return 1
+}
+
+get_lan_ip() {
+	uci -q get network.lan.ipaddr | cut -d/ -f1 || echo "192.168.1.1"
+}
+
+get_status_line() {
+	local pid rss_mb free_flash
+	pid="$(pgrep -f "$PROG -d $CONF_DIR" 2>/dev/null | head -n1)"
+	free_flash="$(df -h /overlay 2>/dev/null | awk 'NR==2 {print $4}')"
+	if [ -n "$pid" ]; then
+		rss_mb="$(awk '/VmRSS:/ {printf "%.1fMB", $2/1024}' /proc/"$pid"/status 2>/dev/null)"
+		echo "运行中 | 内存: ${rss_mb:-?} | 剩余空间: ${free_flash:-?}"
+	else
+		echo "已停止 | 剩余空间: ${free_flash:-?}"
+	fi
+}
+
+ensure_geo_rules() {
+	mkdir -p "$RULES_DIR" "$CONF_DIR"
+
+	if grep -q "^proxy-groups:" "$PROV_DIR/sub.yaml" 2>/dev/null && grep -q "^rules:" "$PROV_DIR/sub.yaml" 2>/dev/null; then
+		if grep -qi "GEOIP," "$PROV_DIR/sub.yaml" 2>/dev/null && [ ! -s "$CONF_DIR/geoip.metadb" ]; then
+			echo "==> 按需下载 geoip.metadb (~2MB)..."
+			fetch_file "$URL_GEOIP_METADB" "$MIRROR_GEOIP_METADB" "$CONF_DIR/geoip.metadb" || return 1
+		fi
+		if grep -qi "GEOSITE," "$PROV_DIR/sub.yaml" 2>/dev/null && [ ! -s "$CONF_DIR/geosite.dat" ]; then
+			echo "==> 按需下载 geosite.dat..."
+			fetch_file "$URL_GEOSITE_DAT" "$MIRROR_GEOSITE_DAT" "$CONF_DIR/geosite.dat" || return 1
+		fi
+		return 0
+	fi
+
+	if [ ! -s "$RULES_DIR/private.mrs" ] || [ ! -s "$RULES_DIR/cn_domain.mrs" ] || [ ! -s "$RULES_DIR/cn_ip.mrs" ]; then
+		echo "==> 下载精简内置 GEO 分流规则 (~1MB)..."
+		fetch_file "$URL_PRIVATE_MRS" "$MIRROR_PRIVATE_MRS" "$RULES_DIR/private.mrs" || return 1
+		fetch_file "$URL_CN_DOMAIN_MRS" "$MIRROR_CN_DOMAIN_MRS" "$RULES_DIR/cn_domain.mrs" || return 1
+		fetch_file "$URL_CN_IP_MRS" "$MIRROR_CN_IP_MRS" "$RULES_DIR/cn_ip.mrs" || return 1
+	fi
+}
+
+install_zashboard() {
+	echo "==> 正在安装 Zashboard 面板 (~1.5MB)..."
+	local tmp="/tmp/zashboard.zip"
+	if ! fetch_file "$URL_ZASHBOARD" "" "$tmp"; then
+		echo "下载 Zashboard 失败，请检查网络。"
+		return 1
+	fi
+	if ! command -v unzip >/dev/null 2>&1; then
+		echo "ERROR: 缺少 unzip，请先执行: opkg install unzip"
+		rm -f "$tmp"
+		return 1
+	fi
+	rm -rf "$UI_DIR"
+	mkdir -p "$UI_DIR"
+	unzip -qo "$tmp" -d /tmp/zash_extract
+	if [ -d /tmp/zash_extract/dist ]; then
+		mv /tmp/zash_extract/dist/* "$UI_DIR/"
+	else
+		mv /tmp/zash_extract/* "$UI_DIR/"
+	fi
+	rm -rf "$tmp" /tmp/zash_extract
+	echo "Zashboard 安装完成！"
+}
+
+import_single_node() {
+	printf "\n请粘贴自建节点链接:\n> "
+	read -r uri
+	[ -n "$uri" ] || { echo "已取消。"; return; }
+	if "$PARSE_NODE" "$uri"; then
+		ensure_geo_rules || return 1
+		"$GEN_SCRIPT"
+		if "$PROG" -t -d "$CONF_DIR" -f "$CONF_FILE" >/tmp/sshclash-check.log 2>&1; then
+			echo "校验通过，正在重启代理..."
+			"$INIT" restart
+		else
+			echo "ERROR: 节点校验失败，日志见 /tmp/sshclash-check.log"
+		fi
+	fi
+}
+
+import_sub_url() {
+	local cur_url url tmp
+	cur_url="$(uci -q get sshclash.main.sub_url)"
+	[ -n "$cur_url" ] && echo "当前订阅: $cur_url"
+	printf "\n请粘贴订阅链接（回车重新拉取当前订阅）:\n> "
+	read -r url
+	[ -n "$url" ] || url="$cur_url"
+	[ -n "$url" ] || { echo "已取消。"; return; }
+
+	mkdir -p "$PROV_DIR"
+	tmp="/tmp/sshclash-sub.yaml"
+	echo "正在拉取订阅..."
+	if ! fetch_file "$url" "" "$tmp"; then
+		echo "ERROR: 订阅下载失败！"
+		return 1
+	fi
+
+	if ! grep -q "^proxies:" "$tmp" 2>/dev/null; then
+		echo "ERROR: 非有效 Clash YAML 订阅（未找到 proxies 字段），已中止。"
+		rm -f "$tmp"
+		return 1
+	fi
+
+	cp -f "$PROV_DIR/sub.yaml" "$PROV_DIR/sub.yaml.bak" 2>/dev/null
+	mv -f "$tmp" "$PROV_DIR/sub.yaml"
+	ensure_geo_rules || {
+		echo "ERROR: 按需下载 GEO 数据失败，已回滚。"
+		[ -f "$PROV_DIR/sub.yaml.bak" ] && mv -f "$PROV_DIR/sub.yaml.bak" "$PROV_DIR/sub.yaml"
+		return 1
+	}
+	"$GEN_SCRIPT"
+
+	echo "正在校验配置..."
+	if ! "$PROG" -t -d "$CONF_DIR" -f "$CONF_FILE" >/tmp/sshclash-check.log 2>&1; then
+		echo "ERROR: 配置校验失败，已自动回滚旧配置！"
+		cat /tmp/sshclash-check.log
+		[ -f "$PROV_DIR/sub.yaml.bak" ] && mv -f "$PROV_DIR/sub.yaml.bak" "$PROV_DIR/sub.yaml"
+		"$GEN_SCRIPT"
+		return 1
+	fi
+
+	rm -f "$PROV_DIR/sub.yaml.bak"
+	uci set sshclash.main.sub_url="$url"
+	uci commit sshclash
+	echo "订阅导入成功，正在重启代理..."
+	"$INIT" restart
+}
+
+clear_nodes() {
+	printf "\n请选择清空范围 (1. 自建节点 / 2. 订阅链接 / 3. 全部清空 / 回车取消): "
+	read -r act
+	case "$act" in
+		1)
+			printf "proxies: []\n" > "$PROV_DIR/custom.yaml"
+			echo "已清空自建节点。"
+			"$INIT" restart
+			;;
+		2)
+			printf "proxies: []\n" > "$PROV_DIR/sub.yaml"
+			uci set sshclash.main.sub_url=""
+			uci commit sshclash
+			echo "已清空订阅节点。"
+			"$INIT" restart
+			;;
+		3)
+			printf "proxies: []\n" > "$PROV_DIR/custom.yaml"
+			printf "proxies: []\n" > "$PROV_DIR/sub.yaml"
+			uci set sshclash.main.sub_url=""
+			uci commit sshclash
+			echo "已清空全部节点。"
+			"$INIT" restart
+			;;
+	esac
+}
+
+menu_import() {
+	while true; do
+		echo ""
+		echo "====== 导入节点 ======"
+		echo "  1. 自建节点"
+		echo "  2. 订阅链接"
+		echo "  3. 清空节点"
+		echo "  0. 返回"
+		printf "请选择 [0-3]: "
+		read -r ch
+		case "$ch" in
+			1) import_single_node ;;
+			2) import_sub_url ;;
+			3) clear_nodes ;;
+			0) return ;;
+			*) echo "无效选项" ;;
+		esac
+	done
+}
+
+menu_dns() {
+	while true; do
+		local preset cn_dns fg_dns
+		preset="$(uci -q get sshclash.main.dns_preset || echo default)"
+		echo ""
+		echo "====== DNS 预设 ======"
+		if [ "$preset" = "custom" ]; then
+			cn_dns="$(uci -q get sshclash.main.dns_cn)"
+			fg_dns="$(uci -q get sshclash.main.dns_foreign)"
+			echo "当前: 自定义 (国内: $cn_dns | 国外: $fg_dns)"
+		else
+			echo "当前: 默认 (国内: 腾讯+阿里 | 国外: Cloudflare+Google)"
+		fi
+		echo ""
+		echo "  1. 默认"
+		echo "  2. 自定义"
+		echo "  0. 返回"
+		printf "请选择 [0-2]: "
+		read -r dch
+		case "$dch" in
+			1)
+				uci set sshclash.main.dns_preset='default'
+				uci commit sshclash
+				echo "已恢复默认 DNS，正在重启代理..."
+				"$INIT" restart
+				return
+				;;
+			2)
+				printf "\n请输入国内 DNS（空格分隔，如 119.29.29.29 223.5.5.5）:\n> "
+				read -r in_cn
+				printf "请输入国外 DNS（空格分隔，如 https://1.1.1.1/dns-query https://8.8.8.8/dns-query）:\n> "
+				read -r in_fg
+				if [ -n "$in_cn" ] && [ -n "$in_fg" ]; then
+					uci set sshclash.main.dns_preset='custom'
+					uci set sshclash.main.dns_cn="$in_cn"
+					uci set sshclash.main.dns_foreign="$in_fg"
+					uci commit sshclash
+					echo "已保存自定义 DNS，正在重启代理..."
+					"$INIT" restart
+					return
+				else
+					echo "输入不完整，已取消。"
+				fi
+				;;
+			0) return ;;
+			*) echo "无效选项" ;;
+		esac
+	done
+}
+
+menu_settings() {
+	while true; do
+		local lan_ip ui_port
+		lan_ip="$(get_lan_ip)"
+		ui_port="$(uci -q get sshclash.main.ui_port || echo 9090)"
+
+		echo ""
+		echo "====== 系统设置 ======"
+		echo "  1. 面板地址"
+		echo "  2. DNS 预设"
+		echo "  0. 返回"
+		printf "请选择 [0-2]: "
+		read -r ch
+		case "$ch" in
+			1)
+				if [ -f "$UI_DIR/index.html" ]; then
+					echo ""
+					echo "面板地址 (Zashboard):"
+					echo "  http://${lan_ip}:${ui_port}/ui"
+					printf "\n回车返回（输入 r 重装面板）: "
+					read -r sub
+					[ "$sub" = "r" ] && install_zashboard && "$INIT" restart
+				else
+					echo ""
+					echo "尚未安装 Zashboard 面板，正在安装..."
+					install_zashboard && "$INIT" restart
+					echo "面板地址: http://${lan_ip}:${ui_port}/ui"
+				fi
+				;;
+			2) menu_dns ;;
+			0) return ;;
+			*) echo "无效选项" ;;
+		esac
+	done
+}
+
+menu_main() {
+	while true; do
+		echo ""
+		echo "====== sshclash ======"
+		echo "状态: $(get_status_line)"
+		echo ""
+		echo "  1. 开启 / 重启代理"
+		echo "  2. 停止代理"
+		echo "  3. 导入节点"
+		echo "  4. 系统设置"
+		echo "  0. 退出"
+		printf "请选择 [0-4]: "
+		read -r choice
+		case "$choice" in
+			1)
+				ensure_geo_rules || { echo "GEO 规则准备失败，无法启动。"; continue; }
+				uci set sshclash.main.enabled='1'
+				uci commit sshclash
+				"$INIT" restart
+				echo "当前状态: $(get_status_line)"
+				;;
+			2)
+				uci set sshclash.main.enabled='0'
+				uci commit sshclash
+				"$INIT" stop
+				echo "代理已停止，防火墙规则已清理。"
+				;;
+			3) menu_import ;;
+			4) menu_settings ;;
+			0) exit 0 ;;
+			*) echo "无效选项" ;;
+		esac
+	done
+}
+
+cmd_status() {
+	local lan_ip ui_port
+	lan_ip="$(get_lan_ip)"
+	ui_port="$(uci -q get sshclash.main.ui_port || echo 9090)"
+	echo "状态   : $(get_status_line)"
+	if nft list table inet sshclash >/dev/null 2>&1; then
+		echo "防火墙 : 已生效 (nftables TProxy)"
+	else
+		echo "防火墙 : 未开启"
+	fi
+	echo "面板   : http://${lan_ip}:${ui_port}/ui (Zashboard)"
+}
+
+case "$1" in
+	"")          menu_main ;;
+	start)       ensure_geo_rules && uci set sshclash.main.enabled='1' && uci commit sshclash && "$INIT" start ;;
+	stop)        uci set sshclash.main.enabled='0' && uci commit sshclash && "$INIT" stop ;;
+	restart)     ensure_geo_rules && "$INIT" restart ;;
+	status)      cmd_status ;;
+	init-assets) ensure_geo_rules && install_zashboard ;;
+	log)         logread -e sshclash | tail -n 50 ;;
+	*)
+		echo "Usage: sshclash [start|stop|restart|status|init-assets|log]"
+		echo "直接输入 sshclash 打开交互菜单。"
+		;;
+esac

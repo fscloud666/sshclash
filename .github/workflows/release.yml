@@ -1,0 +1,80 @@
+name: Build & Release Stripped Mihomo Core
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      mihomo_version:
+        description: 'MetaCubeX/mihomo tag to build'
+        required: false
+        default: 'v1.19.6'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goarch: arm64
+            goarm: ''
+            name: mihomo-linux-arm64
+          - goarch: amd64
+            goarm: ''
+            name: mihomo-linux-amd64
+          - goarch: arm
+            goarm: '7'
+            name: mihomo-linux-armv7
+
+    steps:
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Clone MetaCubeX/mihomo
+        env:
+          MIHOMO_VERSION: ${{ inputs.mihomo_version || 'v1.19.6' }}
+        run: |
+          git clone --depth 1 --branch "$MIHOMO_VERSION" https://github.com/MetaCubeX/mihomo.git mihomo
+
+      - name: Build stripped Mihomo (without gVisor, best for 256MB routers)
+        env:
+          MIHOMO_VERSION: ${{ inputs.mihomo_version || 'v1.19.6' }}
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          cd mihomo
+          go build -trimpath \
+            -ldflags "-s -w -buildid= -X 'github.com/metacubex/mihomo/constant.Version=${MIHOMO_VERSION}'" \
+            -o "../${{ matrix.name }}" .
+          ls -lh "../${{ matrix.name }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }}
+          files: dist/mihomo-linux-*
+          generate_release_notes: true
