@@ -69,6 +69,7 @@ mode: rule
 log-level: error
 ipv6: false
 geodata-mode: $GEODATA_MODE
+geodata-loader: memconservative
 unified-delay: false
 tcp-concurrent: false
 find-process-mode: off

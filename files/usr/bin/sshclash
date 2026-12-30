@@ -77,6 +77,8 @@ ensure_geo_rules() {
 	mkdir -p "$RULES_DIR" "$CONF_DIR"
 
 	if grep -q "^proxy-groups:" "$PROV_DIR/sub.yaml" 2>/dev/null && grep -q "^rules:" "$PROV_DIR/sub.yaml" 2>/dev/null; then
+		# Reclaim ~1MB flash from unused built-in .mrs rules on small-flash ARM routers
+		rm -f "$RULES_DIR"/*.mrs 2>/dev/null
 		if grep -qi "GEOIP," "$PROV_DIR/sub.yaml" 2>/dev/null && [ ! -s "$CONF_DIR/geoip.metadb" ]; then
 			echo "==> 按需下载 geoip.metadb (~2MB)..."
 			fetch_file "$URL_GEOIP_METADB" "$MIRROR_GEOIP_METADB" "$CONF_DIR/geoip.metadb" || return 1
