@@ -26,23 +26,24 @@ fi
 
 fetch_url() {
 	local url="$1"
-	local mirror="$2"
+	local mirror1="$2"
 	local out="$3"
+	local mirror2="$4"
 	local tmp="${out}.tmp"
 
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --connect-timeout 10 --max-time 90 -o "$tmp" "$url" \
-			|| { [ -n "$mirror" ] && curl -fsSL --connect-timeout 10 --max-time 90 -o "$tmp" "$mirror"; }
-	else
-		wget -q --timeout=20 -O "$tmp" "$url" \
-			|| { [ -n "$mirror" ] && wget -q --timeout=20 -O "$tmp" "$mirror"; }
-	fi
-
-	if [ -s "$tmp" ]; then
-		mv -f "$tmp" "$out"
-		return 0
-	fi
-	rm -f "$tmp"
+	for u in "$url" "$mirror1" "$mirror2"; do
+		[ -n "$u" ] || continue
+		if command -v curl >/dev/null 2>&1; then
+			curl -fsSL --connect-timeout 10 --max-time 90 -o "$tmp" "$u" 2>/dev/null
+		else
+			wget -q --timeout=20 -O "$tmp" "$u" 2>/dev/null
+		fi
+		if [ -s "$tmp" ]; then
+			mv -f "$tmp" "$out"
+			return 0
+		fi
+		rm -f "$tmp"
+	done
 	return 1
 }
 
@@ -115,7 +116,7 @@ if [ ! -x /usr/bin/mihomo ]; then
 	ARCH="$(detect_arch)"
 	if [ -n "$ARCH" ]; then
 		echo "从 GitHub Releases 下载裁剪版 mihomo-linux-${ARCH}..."
-		if fetch_url "${RELEASE_BASE}/mihomo-linux-${ARCH}" "" "/usr/bin/mihomo"; then
+		if fetch_url "${RELEASE_BASE}/mihomo-linux-${ARCH}" "https://ghfast.top/${RELEASE_BASE}/mihomo-linux-${ARCH}" "/usr/bin/mihomo" "https://gh-proxy.com/${RELEASE_BASE}/mihomo-linux-${ARCH}"; then
 			chmod +x /usr/bin/mihomo
 		fi
 	fi
