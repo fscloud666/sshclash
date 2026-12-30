@@ -112,7 +112,7 @@ if [ "$SUB_HAS_RULES" -eq 1 ]; then
 	awk '
 	BEGIN {
 		skip = 0
-		split("port socks-port mixed-port redir-port tproxy-port allow-lan bind-address mode log-level ipv6 geodata-mode routing-mark external-controller external-ui secret dns tun sniffer profile find-process-mode unified-delay tcp-concurrent", keys, " ")
+		split("port socks-port mixed-port redir-port tproxy-port allow-lan bind-address mode log-level ipv6 geodata-mode routing-mark external-controller external-ui external-ui-name external-ui-url secret dns tun sniffer profile find-process-mode unified-delay tcp-concurrent", keys, " ")
 		for (i in keys) drop[keys[i]] = 1
 	}
 	/^[A-Za-z0-9_-]+:/ {
