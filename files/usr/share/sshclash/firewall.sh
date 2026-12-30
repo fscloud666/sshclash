@@ -43,6 +43,7 @@ table inet $TABLE {
 	chain dns_redirect {
 		type nat hook prerouting priority dstnat; policy accept;
 		iifname "lo" return
+		ip saddr != @reserved_ipv4 return
 		meta l4proto { tcp, udp } th dport 53 redirect to :$dns_port
 	}
 
@@ -52,6 +53,9 @@ table inet $TABLE {
 		# Bypass packets emitted by Mihomo itself (routing-mark: 255)
 		meta mark $bypass_mark return
 		iifname "lo" return
+
+		# CRITICAL for PPPoE/WAN routers: never hijack reply packets destined to router's own IPs (fixes local wget/dnsmasq & HY2 UDP!)
+		fib daddr type local return
 
 		# DNS is already redirected above
 		meta l4proto { tcp, udp } th dport 53 return
