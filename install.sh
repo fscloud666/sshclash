@@ -36,7 +36,7 @@ fetch_url() {
 		if command -v curl >/dev/null 2>&1; then
 			curl -fsSL --retry 3 --retry-all-errors --retry-delay 1 --connect-timeout 10 --max-time 90 -o "$tmp" "$u" 2>/dev/null || true
 		else
-			wget -q -t 3 --timeout=20 -O "$tmp" "$u" 2>/dev/null || true
+			wget -q -T 20 -O "$tmp" "$u" 2>/dev/null || true
 		fi
 		if [ -s "$tmp" ]; then
 			mv -f "$tmp" "$out"
@@ -84,7 +84,7 @@ echo "========================================"
 echo "==> 1/4 检查系统依赖..."
 if command -v opkg >/dev/null 2>&1; then
 	MISSING=""
-	for pkg in kmod-nft-tproxy ip-full ca-bundle unzip; do
+	for pkg in kmod-nft-tproxy ip-full ca-bundle unzip curl; do
 		if ! opkg list-installed | grep -q "^${pkg} "; then
 			MISSING="$MISSING $pkg"
 		fi
@@ -95,7 +95,7 @@ if command -v opkg >/dev/null 2>&1; then
 		opkg install $MISSING
 	fi
 elif command -v apk >/dev/null 2>&1; then
-	apk add kmod-nft-tproxy ip-full ca-bundle unzip || true
+	apk add kmod-nft-tproxy ip-full ca-bundle unzip curl || true
 fi
 
 echo "==> 2/4 安装 sshclash 脚本..."

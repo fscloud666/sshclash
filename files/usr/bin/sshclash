@@ -46,7 +46,7 @@ fetch_file() {
 		if command -v curl >/dev/null 2>&1; then
 			curl -fsSL --retry 3 --retry-all-errors --retry-delay 1 --connect-timeout 10 --max-time 60 -H "User-Agent: clash-verge/v2.0.0" -o "$tmp" "$u" 2>/dev/null || true
 		else
-			wget -q -t 3 --timeout=15 -U "clash-verge/v2.0.0" -O "$tmp" "$u" 2>/dev/null || true
+			wget -q -T 15 -U "clash-verge/v2.0.0" -O "$tmp" "$u" 2>/dev/null || true
 		fi
 		if [ -s "$tmp" ]; then
 			mv -f "$tmp" "$out"
