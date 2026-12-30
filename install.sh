@@ -34,9 +34,9 @@ fetch_url() {
 	for u in "$url" "$mirror1" "$mirror2"; do
 		[ -n "$u" ] || continue
 		if command -v curl >/dev/null 2>&1; then
-			curl -fsSL --connect-timeout 10 --max-time 90 -o "$tmp" "$u" 2>/dev/null
+			curl -fsSL --connect-timeout 10 --max-time 90 -o "$tmp" "$u" 2>/dev/null || true
 		else
-			wget -q --timeout=20 -O "$tmp" "$u" 2>/dev/null
+			wget -q --timeout=20 -O "$tmp" "$u" 2>/dev/null || true
 		fi
 		if [ -s "$tmp" ]; then
 			mv -f "$tmp" "$out"
@@ -60,7 +60,7 @@ install_file() {
 	if [ -n "$LOCAL_DIR" ]; then
 		cp -f "$LOCAL_DIR/$rel" "$dest"
 	else
-		fetch_url "${RAW_BASE}/${rel}" "${CDN_BASE}/${rel}" "$dest"
+		fetch_url "${CDN_BASE}/${rel}" "${RAW_BASE}/${rel}" "$dest"
 	fi
 }
 
@@ -117,7 +117,7 @@ if ! /usr/bin/mihomo -v >/dev/null 2>&1; then
 	ARCH="$(detect_arch)"
 	if [ -n "$ARCH" ]; then
 		echo "从 GitHub Releases 下载裁剪版 mihomo-linux-${ARCH}..."
-		if fetch_url "${RELEASE_BASE}/mihomo-linux-${ARCH}" "https://ghfast.top/${RELEASE_BASE}/mihomo-linux-${ARCH}" "/usr/bin/mihomo" "https://gh-proxy.com/${RELEASE_BASE}/mihomo-linux-${ARCH}"; then
+		if fetch_url "https://gh-proxy.com/${RELEASE_BASE}/mihomo-linux-${ARCH}" "https://ghproxy.net/${RELEASE_BASE}/mihomo-linux-${ARCH}" "/usr/bin/mihomo" "${RELEASE_BASE}/mihomo-linux-${ARCH}"; then
 			chmod +x /usr/bin/mihomo
 		fi
 	fi

@@ -13,7 +13,13 @@
 
 ## 一键在线安装（参考 ShellCrash）
 
-在路由器 SSH 中直接执行：
+在路由器 SSH 中直接执行（国内推荐使用 jsDelivr 镜像）：
+
+```sh
+sh -c "$(curl -fsSL https://testingcf.jsdelivr.net/gh/fscloud666/sshclash@main/install.sh)"
+```
+
+或 GitHub 直连：
 
 ```sh
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/fscloud666/sshclash/main/install.sh)"
