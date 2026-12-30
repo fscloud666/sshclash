@@ -13,16 +13,16 @@
 
 ## 一键在线安装（参考 ShellCrash）
 
-在路由器 SSH 中直接执行（国内推荐使用 jsDelivr 镜像）：
+在路由器 SSH 中直接执行：
 
 ```sh
-sh -c "$(curl -fsSL https://testingcf.jsdelivr.net/gh/fscloud666/sshclash@main/install.sh)"
+sh -c "$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 1 https://gh-proxy.com/https://raw.githubusercontent.com/fscloud666/sshclash/main/install.sh)"
 ```
 
-或 GitHub 直连：
+备用源：
 
 ```sh
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/fscloud666/sshclash/main/install.sh)"
+sh -c "$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 1 https://fastly.jsdelivr.net/gh/fscloud666/sshclash@main/install.sh)"
 ```
 
 *(若路由器只有 `wget` 没有 `curl`，把 `curl -fsSL` 换成 `wget -qO-` 即可)*
@@ -57,5 +57,5 @@ sshclash
 ## 卸载
 
 ```sh
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/fscloud666/sshclash/main/uninstall.sh)"
+sh -c "$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 1 https://gh-proxy.com/https://raw.githubusercontent.com/fscloud666/sshclash/main/uninstall.sh)"
 ```
